@@ -50,8 +50,12 @@ final class ClockScene {
     private final GradientDrawable glow;
     private int colorIndex;
     private int glowColor;
-    /** clock_wallpaper or clock_glow false: something else (a picture, or plain black) replaced the coloured glow. */
+    /** clock_wallpaper: a picture replaced the coloured glow. */
     private boolean wallpaperShown;
+    /** clock_glow false: plain black behind the clock, whether or not a picture shows. */
+    private boolean glowOff;
+    /** wallpaper_true_color: decode the screensaver's picture in 32-bit colour, as Home does. */
+    private boolean trueColor;
     /** clock_wallpaper: the picture start() decodes, its darkening, and the resources to draw it with. */
     private File wallpaperFile;
     private int wallpaperShade;
@@ -69,8 +73,6 @@ final class ClockScene {
     private static final float SHIFT = 0.025f;
     private static final long FLY_AFTER_MS = 6_000L;
     private boolean christmas;
-    /** wallpaper_true_color, for the night sky only: RGB_565 bands its dark gradient. */
-    private boolean trueColor;
     private SnowView snow;
     private SleighView sleigh;
 
@@ -124,7 +126,6 @@ final class ClockScene {
     /** Puts the snow and the sleigh between the picture and the clock; with motion reduced only the shift is left. */
     private void useChristmasNight(Context ctx, Config cfg) {
         christmas = true;
-        trueColor = cfg.wallpaperTrueColor;
         wallpaperFile = cfg.santaFlyover;
         ambient.setScaleX(1 + 2 * SHIFT);
         ambient.setScaleY(1 + 2 * SHIFT);
@@ -149,7 +150,7 @@ final class ClockScene {
      * clock_wallpaper: put the picture Home is showing behind the clock, darkened by clock_wallpaper_dim, in
      * place of the glow, and carry a collection's rotation on while the screensaver is up. Decoded off the main
      * thread at screen size in RGB_565 (4 MB at 1080p), like Home's own; until then, or if it cannot be read,
-     * the glow stays.
+     * the glow stays, unless clock_glow is false.
      * Call before start(), which starts the decode (again after a stop() that dropped an unfinished one).
      */
     void useHomeWallpaper(Context ctx) {
@@ -159,15 +160,11 @@ final class ClockScene {
         } catch (RuntimeException e) {
             return;
         }
+        // clock_glow false: plain black behind the clock (OLED); the clock itself still moves every minute.
+        glowOff = !cfg.clockGlow;
+        if (glowOff) ambient.setBackground(null);
         boolean night = cfg.santaFlyover != null && cfg.festival.isChristmas() && cfg.festival.active(LocalDate.now());
-        if (!night && !cfg.clockWallpaper) {
-            // clock_glow false: plain black behind the clock (OLED); the clock itself still moves every minute.
-            if (!cfg.clockGlow) {
-                wallpaperShown = true;   // also stops the glow's colour cycle
-                ambient.setBackground(null);
-            }
-            return;
-        }
+        if (!night && !cfg.clockWallpaper) return;
         // What Home plays, and Config puts the single wallpaper in it when a theme has no collection.
         // Reading cfg.wallpaper first held the screensaver on wallpaper.jpg while Home rotated.
         if (night) {
@@ -190,6 +187,7 @@ final class ClockScene {
             latitude = moods.isEmpty() ? "" : ctx.getString(R.string.latitude);
             longitude = moods.isEmpty() ? "" : ctx.getString(R.string.longitude);
         }
+        trueColor = cfg.wallpaperTrueColor;
         wallpaperShade = (cfg.clockWallpaperDim * 255 / 100) << 24;
         wallpaperRes = ctx.getResources();
     }
@@ -197,13 +195,13 @@ final class ClockScene {
     private void loadWallpaper() {
         File file = wallpaperFile;
         int shade = wallpaperShade;
+        boolean deep = trueColor;
         Resources res = wallpaperRes;
         DisplayMetrics dm = res.getDisplayMetrics();
         int w = dm.widthPixels, h = dm.heightPixels;
         int generation = ++wallpaperGeneration;
-        Bitmap.Config format = trueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         new Thread(() -> {
-            Bitmap bmp = decode(file, w, h, format);
+            Bitmap bmp = decode(file, w, h, deep);
             if (bmp == null) return;
             handler.post(() -> {
                 if (generation != wallpaperGeneration || wallpaperShown) {
@@ -221,7 +219,7 @@ final class ClockScene {
     }
 
     /** WallpaperPlayer's decode: sampled and scaled down to cover the screen, never bigger than 4K. */
-    private static Bitmap decode(File file, int screenW, int screenH, Bitmap.Config format) {
+    private static Bitmap decode(File file, int screenW, int screenH, boolean trueColor) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -238,7 +236,9 @@ final class ClockScene {
                 options.inDensity = scale[0];
                 options.inTargetDensity = scale[1];
             }
-            options.inPreferredConfig = format;
+            options.inPreferredConfig = trueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+            // sRGB at decode time, as WallpaperPlayer: a colour-profiled photo would be converted every frame.
+            options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
             return BitmapFactory.decodeFile(file.getPath(), options);
         } catch (Exception | OutOfMemoryError failure) {
             return null;
@@ -292,7 +292,7 @@ final class ClockScene {
     }
 
     private void shiftGlow() {
-        if (wallpaperShown) return;
+        if (wallpaperShown || glowOff) return;
         int from = glowColor;
         colorIndex = (colorIndex + 1) % PALETTE.length;
         int to = PALETTE[colorIndex];
