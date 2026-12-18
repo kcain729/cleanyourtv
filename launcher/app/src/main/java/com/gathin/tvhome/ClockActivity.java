@@ -1,6 +1,10 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -19,6 +23,14 @@ public class ClockActivity extends Activity {
 
 
     private ClockScene scene;
+    /** The system screensaver covers this clock without pausing it: rest under it, and go when it ends. */
+    private final BroadcastReceiver dreamReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_DREAMING_STARTED.equals(intent.getAction())) scene.stop();
+            else finish();
+        }
+    };
 
     @Override
     @SuppressWarnings("deprecation")
@@ -30,6 +42,9 @@ public class ClockActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE);
         scene = new ClockScene(getWindow().getDecorView());
         scene.useHomeWallpaper(this);
+        IntentFilter dreams = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
+        dreams.addAction(Intent.ACTION_DREAMING_STOPPED);
+        registerReceiver(dreamReceiver, dreams);
     }
 
     @Override
@@ -43,6 +58,12 @@ public class ClockActivity extends Activity {
         scene.stop();
         super.onPause();
         finish();   // never left behind in the back stack
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(dreamReceiver);
+        super.onDestroy();
     }
 
     @Override

@@ -14,9 +14,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import java.io.File;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -63,6 +65,14 @@ final class ClockScene {
     private String order;
     private Map<String, Set<String>> moods;
     private String latitude, longitude;
+    /** santa_flyover: the picture shifts a little every minute under falling snow, and Santa crosses the sky. */
+    private static final float SHIFT = 0.025f;
+    private static final long FLY_AFTER_MS = 6_000L;
+    private boolean christmas;
+    /** wallpaper_true_color, for the night sky only: RGB_565 bands its dark gradient. */
+    private boolean trueColor;
+    private SnowView snow;
+    private SleighView sleigh;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -70,6 +80,7 @@ final class ClockScene {
             moveClock();
             shiftGlow();
             advanceWallpaper();
+            if (christmas) christmasMinute();
             handler.postDelayed(this, MOVE_MS);
         }
     };
@@ -98,12 +109,39 @@ final class ClockScene {
         handler.postDelayed(tick, MOVE_MS);
         clockRefresh.start();
         if (wallpaperFile != null && !wallpaperShown) loadWallpaper();
+        if (snow != null) snow.start();
+        if (christmas) christmasMinute();
+    }
+
+    /** Nothing may rest on the same pixels: the picture glides to a new spot, then the sleigh flies over it. */
+    private void christmasMinute() {
+        // SHIFT on every side is what the enlarged picture has to spare, so no edge ever shows
+        ambient.animate().translationX(ambient.getWidth() * SHIFT * (2 * random.nextFloat() - 1))
+                .translationY(ambient.getHeight() * SHIFT * (2 * random.nextFloat() - 1)).setDuration(5000).start();
+        if (sleigh != null) handler.postDelayed(sleigh::fly, FLY_AFTER_MS);
+    }
+
+    /** Puts the snow and the sleigh between the picture and the clock; with motion reduced only the shift is left. */
+    private void useChristmasNight(Context ctx, Config cfg) {
+        christmas = true;
+        trueColor = cfg.wallpaperTrueColor;
+        wallpaperFile = cfg.santaFlyover;
+        ambient.setScaleX(1 + 2 * SHIFT);
+        ambient.setScaleY(1 + 2 * SHIFT);
+        if (!cfg.animations || cfg.reducedMotion) return;
+        ViewGroup root = (ViewGroup) ambient.getParent();
+        int above = root.indexOfChild(ambient) + 1;
+        root.addView(sleigh = new SleighView(ctx), above);
+        if (cfg.snowfall > 0) root.addView(snow = new SnowView(ctx, cfg.snowfall), above + 1);
     }
 
     void stop() {
         handler.removeCallbacksAndMessages(null);   // the tick and any glow steps still queued
         clockRefresh.stop();
         content.animate().cancel();
+        ambient.animate().cancel();
+        if (snow != null) snow.stop();
+        if (sleigh != null) sleigh.land();
         wallpaperGeneration++;   // a decode still running must not attach its picture to a stopped scene
     }
 
@@ -121,7 +159,8 @@ final class ClockScene {
         } catch (RuntimeException e) {
             return;
         }
-        if (!cfg.clockWallpaper) {
+        boolean night = cfg.santaFlyover != null && cfg.festival.isChristmas() && cfg.festival.active(LocalDate.now());
+        if (!night && !cfg.clockWallpaper) {
             // clock_glow false: plain black behind the clock (OLED); the clock itself still moves every minute.
             if (!cfg.clockGlow) {
                 wallpaperShown = true;   // also stops the glow's colour cycle
@@ -131,7 +170,9 @@ final class ClockScene {
         }
         // What Home plays, and Config puts the single wallpaper in it when a theme has no collection.
         // Reading cfg.wallpaper first held the screensaver on wallpaper.jpg while Home rotated.
-        if (cfg.wallpapers.isEmpty()) {
+        if (night) {
+            useChristmasNight(ctx, cfg);
+        } else if (cfg.wallpapers.isEmpty()) {
             wallpaperFile = null;
         } else {
             // Start on the picture Home is showing. WallpaperPlayer records it under the same
@@ -160,8 +201,9 @@ final class ClockScene {
         DisplayMetrics dm = res.getDisplayMetrics();
         int w = dm.widthPixels, h = dm.heightPixels;
         int generation = ++wallpaperGeneration;
+        Bitmap.Config format = trueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         new Thread(() -> {
-            Bitmap bmp = decode(file, w, h);
+            Bitmap bmp = decode(file, w, h, format);
             if (bmp == null) return;
             handler.post(() -> {
                 if (generation != wallpaperGeneration || wallpaperShown) {
@@ -179,7 +221,7 @@ final class ClockScene {
     }
 
     /** WallpaperPlayer's decode: sampled and scaled down to cover the screen, never bigger than 4K. */
-    private static Bitmap decode(File file, int screenW, int screenH) {
+    private static Bitmap decode(File file, int screenW, int screenH, Bitmap.Config format) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -196,7 +238,7 @@ final class ClockScene {
                 options.inDensity = scale[0];
                 options.inTargetDensity = scale[1];
             }
-            options.inPreferredConfig = Bitmap.Config.RGB_565;
+            options.inPreferredConfig = format;
             return BitmapFactory.decodeFile(file.getPath(), options);
         } catch (Exception | OutOfMemoryError failure) {
             return null;
