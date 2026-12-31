@@ -20,7 +20,7 @@ final class FireworksView extends View implements Runnable {
 
     static final int SHOW = 0, COUNTDOWN = 1, MIDNIGHT = 2;
     /** Bursts in the air at once, sparks in each, and how long one lasts from launch to fade. */
-    private static final int BURSTS = 5, SPARKS = 56;
+    private static final int BURSTS = 5, SPARKS = 80;
     private static final float CYCLE_S = 3.6f, RISE = 0.22f;
     private static final long FRAME_MS = 25, STILL_MS = 1000;
     private static final int[] COLOURS = {0xFF46D6FF, 0xFFFF4FA3, 0xFFFFC24A, 0xFF8DFF7A, 0xFFB67BFF, 0xFFFF6B4A};
@@ -42,9 +42,9 @@ final class FireworksView extends View implements Runnable {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         float dp = getResources().getDisplayMetrics().density;
         trail.setStrokeCap(Paint.Cap.ROUND);
-        trail.setStrokeWidth(2f * dp);
+        trail.setStrokeWidth(2.4f * dp);
         tip.setStrokeCap(Paint.Cap.ROUND);
-        tip.setStrokeWidth(3.5f * dp);
+        tip.setStrokeWidth(4.5f * dp);
         text.setTextAlign(Paint.Align.CENTER);
     }
 
@@ -118,7 +118,9 @@ final class FireworksView extends View implements Runnable {
         long n = (long) cycles * BURSTS + slot;
         float p = (float) (cycles % 1.0);
         float x = w * (0.1f + 0.8f * random(n, 1)), y = h * (0.14f + 0.45f * random(n, 2));
-        int colour = COLOURS[(int) (random(n, 3) * COLOURS.length)];
+        // one burst in three is a gold willow: it hangs and droops long after the others have faded
+        boolean willow = random(n, 5) < 0.34f;
+        int colour = willow ? 0xFFFFC24A : COLOURS[(int) (random(n, 3) * COLOURS.length)];
         trail.setColor(colour);
         tip.setColor(colour);
         if (p < RISE) {
@@ -128,20 +130,20 @@ final class FireworksView extends View implements Runnable {
             c.drawPoint(x, top, tip);
             return;
         }
-        float f = (p - RISE) / (1 - RISE), size = h * (0.14f + 0.16f * random(n, 4));
-        float before = Math.max(0, f - 0.14f);
+        float f = (p - RISE) / (1 - RISE), size = h * (0.17f + 0.17f * random(n, 4)), drop = size * (willow ? 0.95f : 0.4f);
+        float before = Math.max(0, f - (willow ? 0.45f : 0.3f));
         for (int i = 0; i < SPARKS; i++) {
             double a = i * 2 * Math.PI / SPARKS;
             float reach = size * (i % 3 == 0 ? 0.6f : 1f);
             float dx = (float) Math.cos(a) * reach, dy = (float) Math.sin(a) * reach;
             float out = spread(f), was = spread(before);
             lines[i * 4] = x + dx * was;
-            lines[i * 4 + 1] = y + dy * was + size * 0.4f * before * before;
+            lines[i * 4 + 1] = y + dy * was + drop * before * before;
             lines[i * 4 + 2] = tips[i * 2] = x + dx * out;
-            lines[i * 4 + 3] = tips[i * 2 + 1] = y + dy * out + size * 0.4f * f * f;
+            lines[i * 4 + 3] = tips[i * 2 + 1] = y + dy * out + drop * f * f;
         }
-        int alpha = (int) (255 * (1 - f * f));
-        trail.setAlpha(alpha * 2 / 3);
+        int alpha = (int) (255 * (1 - f * f * f));
+        trail.setAlpha(alpha * 3 / 4);
         tip.setAlpha(alpha);
         c.drawLines(lines, trail);
         c.drawPoints(tips, tip);
