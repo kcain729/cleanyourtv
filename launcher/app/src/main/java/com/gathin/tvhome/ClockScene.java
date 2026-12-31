@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -75,6 +76,7 @@ final class ClockScene {
     private boolean christmas;
     private SnowView snow;
     private SleighView sleigh;
+    private FireworksView fireworks;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -112,6 +114,7 @@ final class ClockScene {
         clockRefresh.start();
         if (wallpaperFile != null && !wallpaperShown) loadWallpaper();
         if (snow != null) snow.start();
+        if (fireworks != null) fireworks.start();
         if (christmas) christmasMinute();
     }
 
@@ -136,12 +139,24 @@ final class ClockScene {
         if (cfg.snowfall > 0) root.addView(snow = new SnowView(ctx, cfg.snowfall), above + 1);
     }
 
+    /** New Year: fireworks on plain black, between the glow's view and the clock. */
+    private void useFireworks(Context ctx, Config cfg) {
+        glowOff = true;
+        ambient.setBackground(null);
+        String greeting = Festival.pick(ctx.getString(R.string.christmas_greetings), 5,
+                Collections.singletonList(ctx.getResources().getConfiguration().getLocales().get(0)));
+        ViewGroup root = (ViewGroup) ambient.getParent();
+        root.addView(fireworks = new FireworksView(ctx, content, greeting,
+                cfg.animations && !cfg.reducedMotion), root.indexOfChild(ambient) + 1);
+    }
+
     void stop() {
         handler.removeCallbacksAndMessages(null);   // the tick and any glow steps still queued
         clockRefresh.stop();
         content.animate().cancel();
         ambient.animate().cancel();
         if (snow != null) snow.stop();
+        if (fireworks != null) fireworks.stop();
         if (sleigh != null) sleigh.land();
         wallpaperGeneration++;   // a decode still running must not attach its picture to a stopped scene
     }
@@ -163,6 +178,10 @@ final class ClockScene {
         // clock_glow false: plain black behind the clock (OLED); the clock itself still moves every minute.
         glowOff = !cfg.clockGlow;
         if (glowOff) ambient.setBackground(null);
+        if (cfg.newYearUntil != null && !LocalDate.now().isAfter(cfg.newYearUntil)) {
+            useFireworks(ctx, cfg);
+            return;
+        }
         boolean night = cfg.santaFlyover != null && cfg.festival.isChristmas() && cfg.festival.active(LocalDate.now());
         if (!night && !cfg.clockWallpaper) return;
         // What Home plays, and Config puts the single wallpaper in it when a theme has no collection.

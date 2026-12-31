@@ -1,4 +1,8 @@
-Wallpaper photos from Wikimedia Commons, converted to sRGB where the original carries another colour profile,
+`05-midnight-city.jpg`, `06-gold-champagne.jpg` and `07-clock-tower.jpg` are original illustrations drawn for
+CleanYourTV by `draw_wallpapers.html` (open it in a browser), released CC0 1.0. They use no third-party material.
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+The other four are photos from Wikimedia Commons, converted to sRGB where the original carries another colour profile,
 cropped to 16:9, resized to 1920x1080 and darkened toward the bottom (the dock), the top-left corner (the clock)
 and a little under the top-right buttons. `prepare_wallpapers.py` rebuilds them from the originals:
 

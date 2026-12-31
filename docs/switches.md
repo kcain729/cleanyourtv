@@ -34,6 +34,7 @@ rule sit on its wanted list until a screenshot arrives.
 | `seasonal_skin` | <img src="../themes/halloween/screenshot.jpg" width="320" alt="seasonal_skin on a TV"> |
 | `snowfall` | <img src="switches/snowfall.jpg" width="320" alt="snowfall on a TV"> |
 | `santa_flyover` | <img src="switches/santa_flyover.jpg" width="320" alt="santa_flyover on a TV"> |
+| `new_year_show_until` | <img src="switches/new_year_show_until.jpg" width="320" alt="new_year_show_until on a TV"> |
 | `settings_key_panel` | <img src="quick-settings-panel.jpg" width="320" alt="settings_key_panel on a TV"> |
 | `home_idle_clock_minutes` | <img src="clock-screensaver.png" width="320" alt="home_idle_clock_minutes on a TV"> |
 | `back_opens_clock` | <img src="switches/back_opens_clock.jpg" width="320" alt="back_opens_clock on a TV"> |

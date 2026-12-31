@@ -14,5 +14,7 @@
   "fade_rows": true,
   "icon_only_buttons": true,
   "clock_wallpaper": true,
-  "clock_wallpaper_dim": 40
+  "clock_wallpaper_dim": 40,
+  "home_idle_clock_minutes": 5,
+  "new_year_show_until": "2027-01-01"
 }
